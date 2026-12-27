@@ -56,3 +56,15 @@ The project follows a **Bronze → Silver → Gold** approach:
 - `dbt-snowflake` installed:
 ```bash
 pip install dbt-snowflake
+```
+
+### Snowflake password
+
+`profiles.yml` reads the password from the `SNOWFLAKE_PASSWORD` environment variable:
+
+```bash
+export SNOWFLAKE_PASSWORD='your-password'
+dbt debug --profiles-dir .
+```
+
+Airflow runs dbt too, so set the variable in the shell that starts the scheduler.

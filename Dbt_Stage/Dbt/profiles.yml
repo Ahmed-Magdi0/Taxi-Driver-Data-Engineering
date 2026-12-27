@@ -5,7 +5,7 @@ taxi_driver_project:
       type: snowflake
       account: GMKKBVZ-VN24262    # e.g. ab12345.eu-central-1 azure_uaenorth
       user: AMR                         # e.g. AMR
-      password: REMOVED        # your Snowflake password
+      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
       role: ACCOUNTADMIN                       # or another valid roles
       warehouse: TAXI_DRIVER_WH                    # your Snowflake warehouse
       database: TAXI_DRIVER_DB                 # your Snowflake database name
