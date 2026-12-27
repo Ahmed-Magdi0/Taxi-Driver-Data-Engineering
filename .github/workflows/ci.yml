@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dbt:
+    runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: ../../ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ci/requirements.txt
+      - run: pip install -r ci/requirements.txt
+      - run: python ci/load_sample.py
+      - name: Build and test the models on DuckDB
+        working-directory: Dbt_Stage/Dbt
+        run: dbt build
+      - run: python ci/plot_results.py
+
+  dag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Airflow
+        run: >
+          pip install "apache-airflow==2.10.5" apache-airflow-providers-snowflake
+          --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
+      - name: Import the DAG
+        run: python "Airflow_Stage/dags/Automation Dag.py"

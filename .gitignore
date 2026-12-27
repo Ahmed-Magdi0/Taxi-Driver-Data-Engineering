@@ -12,3 +12,5 @@ Airflow_Stage/*.pid
 
 __pycache__/
 .env
+
+ci/*.duckdb*

@@ -1,0 +1,8 @@
+taxi_driver_project:
+  target: ci
+  outputs:
+    ci:
+      type: duckdb
+      path: ../../ci/taxi_driver_db.duckdb
+      schema: taxi
+      threads: 1

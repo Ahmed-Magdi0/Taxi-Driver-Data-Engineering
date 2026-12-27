@@ -36,8 +36,8 @@ final as (
 
 select
     datetime_id_sk,
-    to_char(pickup_ts, 'YYYY-MM-DD HH24:MI:SS')  as pickup_datetime,
-    to_char(dropoff_ts, 'YYYY-MM-DD HH24:MI:SS') as dropoff_datetime,
+    {{ timestamp_text('pickup_ts') }} as pickup_datetime,
+    {{ timestamp_text('dropoff_ts') }} as dropoff_datetime,
     {{ get_date_part('trip_ts') }},
     original_pickup_datetime,
     original_dropoff_datetime
