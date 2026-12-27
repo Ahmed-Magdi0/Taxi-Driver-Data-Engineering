@@ -4,6 +4,5 @@ sources:
   database: taxi_driver_db
   schema: taxi
   tables:
-    - name: SOURCE_DATA
- 
-        
+    - name: RAW_TRIPS
+      description: CSV rows exactly as loaded by Airflow, every column as text.

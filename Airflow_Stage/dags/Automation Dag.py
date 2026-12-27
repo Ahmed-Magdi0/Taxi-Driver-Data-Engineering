@@ -1,34 +1,42 @@
 from datetime import datetime
 from airflow import DAG
-from airflow.providers.snowflake.operators.snowflake import SnowflakeOperator
-from airflow.operators.python import PythonOperator, BranchPythonOperator
+from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
+from airflow.operators.python import PythonOperator
 from airflow.providers.snowflake.hooks.snowflake import SnowflakeHook
 from airflow.operators.bash import BashOperator
-from airflow.utils.trigger_rule import TriggerRule
 from airflow.utils.task_group import TaskGroup
 import glob
+import os
 
 
 # === PATHS ===
-LOCAL_DATA_PATH = "/home/khaled/taxi_data/"
-DBT_PROJECT_DIR = "/home/khaled/fat/taxi_driver_project"
-DBT_VENV = "/home/khaled/dbt-env"
-LOG_DIR = "/home/khaled/fat/logs"
+LOCAL_DATA_PATH = os.getenv("TAXI_DATA_PATH", "/home/khaled/taxi_data/")
+DBT_PROJECT_DIR = os.getenv("TAXI_DBT_PROJECT", "/home/khaled/fat/taxi_driver_project")
+DBT_VENV = os.getenv("TAXI_DBT_VENV", "/home/khaled/dbt-env")
+LOG_DIR = os.getenv("TAXI_LOG_DIR", "/home/khaled/fat/logs")
+
+# Its own folder, so files left in the stage by earlier runs are not loaded
+STAGE_PATH = "@taxi_stage/raw_trips"
 
 
 # === FUNCTIONS ===
 def upload_to_stage_func():
     hook = SnowflakeHook(snowflake_conn_id="snowflake")
-    files = glob.glob(f"{LOCAL_DATA_PATH}*.csv")
+    files = sorted(glob.glob(os.path.join(LOCAL_DATA_PATH, "*.csv")))
     if not files:
         raise FileNotFoundError(f"No CSV files found in {LOCAL_DATA_PATH}")
+    hook.run(f"REMOVE {STAGE_PATH}")
     for file in files:
-        hook.run(f"PUT file://{file} @taxi_stage OVERWRITE = TRUE")
+        hook.run(f"PUT 'file://{file}' {STAGE_PATH} OVERWRITE = TRUE")
 
 
-def run_dims_or_fact(**kwargs):
-    run_dims = True
-    return "run_all_dims" if run_dims else "run_fact_only"
+def dbt_command(command, log_file):
+    return (
+        "set -e\n"
+        f"source {DBT_VENV}/bin/activate\n"
+        f"cd {DBT_PROJECT_DIR}\n"
+        f"dbt {command} >> {LOG_DIR}/{log_file} 2>&1\n"
+    )
 
 
 # === DAG DEFINITION ===
@@ -42,9 +50,9 @@ with DAG(
 
     # GROUP 1: Snowflake Stage
     with TaskGroup("snowflake_stage", tooltip="Load CSV files into Snowflake") as snowflake_stage:
-        test_conn = SnowflakeOperator(
+        test_conn = SQLExecuteQueryOperator(
             task_id="test_connection",
-            snowflake_conn_id="snowflake",
+            conn_id="snowflake",
             sql="SELECT CURRENT_VERSION();",
         )
 
@@ -53,18 +61,24 @@ with DAG(
             python_callable=upload_to_stage_func
         )
 
-        load_data_from_stage_to_table = SnowflakeOperator(
+        # Full reload in one transaction: a failed COPY leaves the old rows in place.
+        # FORCE is needed because Snowflake skips files it has already loaded.
+        load_data_from_stage_to_table = SQLExecuteQueryOperator(
             task_id="load_data_from_stage_to_table",
-            snowflake_conn_id="snowflake",
-            sql="""
-                COPY INTO tem_stage_table
-                FROM @taxi_stage
+            conn_id="snowflake",
+            autocommit=False,
+            split_statements=True,
+            sql=f"""
+                DELETE FROM raw_trips;
+                COPY INTO raw_trips
+                FROM {STAGE_PATH}
                 FILE_FORMAT = (
-                    TYPE = CSV  
+                    TYPE = CSV
                     FIELD_OPTIONALLY_ENCLOSED_BY='"'
                     SKIP_HEADER=1
                     NULL_IF=('NULL')
-                );
+                )
+                FORCE = TRUE;
             """,
         )
 
@@ -75,30 +89,12 @@ with DAG(
     with TaskGroup("dbt_transformation", tooltip="Run DBT dimension and fact models") as dbt_transformation:
         run_all_dims = BashOperator(
             task_id="run_all_dims",
-            bash_command=f"""
-            set -e
-            source {DBT_VENV}/bin/activate && \
-            cd {DBT_PROJECT_DIR} && \
-            dbt run --select example.marts.date_dim \
-                                example.marts.vendor_dim \
-                                example.marts.location_dim \
-                                example.marts.passenger_count_dim \
-                                example.marts.payment_type_dim \
-                                example.marts.rate_code_dim \
-                                example.marts.trip_distance_dim \
-                                example.marts.trip_dim >> {LOG_DIR}/dimensions.log 2>&1
-            """,
+            bash_command=dbt_command("run --exclude taxi_fact", "dimensions.log"),
         )
 
         run_dbt_taxi_fact = BashOperator(
             task_id="run_taxi_fact_model",
-            bash_command=f"""
-            set -e
-            source {DBT_VENV}/bin/activate && \
-            cd {DBT_PROJECT_DIR} && \
-            dbt run --select example.marts.taxi_fact >> {LOG_DIR}/taxi_fact.log 2>&1
-            """,
-            trigger_rule=TriggerRule.ALL_DONE,
+            bash_command=dbt_command("run --select taxi_fact", "taxi_fact.log"),
         )
 
         run_all_dims >> run_dbt_taxi_fact
@@ -107,13 +103,7 @@ with DAG(
     with TaskGroup("dbt_testing", tooltip="Test DBT models after transformation") as dbt_testing:
         test_dbt_model = BashOperator(
             task_id="test_dbt_models",
-            bash_command=f"""
-            set -e
-            source {DBT_VENV}/bin/activate && \
-            cd {DBT_PROJECT_DIR} && \
-            dbt test >> {LOG_DIR}/dbt_test.log 2>&1
-            """,
-            trigger_rule=TriggerRule.ALL_DONE,
+            bash_command=dbt_command("test", "dbt_test.log"),
         )
 
     # === Dependencies Between Groups ===
