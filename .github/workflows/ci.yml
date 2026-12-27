@@ -25,7 +25,7 @@ jobs:
       - name: Build and test the models on DuckDB
         working-directory: Dbt_Stage/Dbt
         run: dbt build
-      - run: python ci/plot_results.py
+      - run: python ci/plot_dashboard.py
 
   dag:
     runs-on: ubuntu-latest

@@ -26,7 +26,9 @@ clean_trips             bad codes and values handled
 |-------:|--------------:|-------------:|-----------------:|
 | 48,205 | $1,238,099.21 | $18.00       | 3.29 miles       |
 
-![Column chart of trips by pickup hour. Trips climb from about 160 at 4 a.m. to a peak of 1,830 at 5 p.m.](docs/trips_by_hour.png)
+![Overview page: headline figures, trips by weekday and hour, and revenue by vendor and distance](Taxi_Driver_DashBoard/overview.png)
+
+The [Operations page](Taxi_Driver_DashBoard/operations.png) breaks trips down by type, payment method, pickup zone and rate code.
 
 ## Stack
 
@@ -46,7 +48,7 @@ clean_trips             bad codes and values handled
 ├── Snowflake_Stage/        setup.sql
 ├── Taxi_Driver_Raw_Data/   sample CSV
 ├── ci/                     runs the models on DuckDB
-├── Taxi_Driver_DashBoard/  Power BI file and screenshots
+├── Taxi_Driver_DashBoard/  Power BI file and dashboard images
 ├── Design_Star_Schema/     schema diagram
 └── Presentation/
 ```
@@ -94,7 +96,8 @@ The models also run on DuckDB, so you can try them without a Snowflake account. 
 ```bash
 pip install -r ci/requirements.txt
 python ci/load_sample.py
-cd Dbt_Stage/Dbt && dbt build --profiles-dir ../../ci
+(cd Dbt_Stage/Dbt && dbt build --profiles-dir ../../ci)
+python ci/plot_dashboard.py
 ```
 
 ---
