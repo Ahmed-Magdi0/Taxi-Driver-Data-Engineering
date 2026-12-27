@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Ahmed-Magdi0/Taxi-Driver-Data-Engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/Ahmed-Magdi0/Taxi-Driver-Data-Engineering/actions/workflows/ci.yml)
 
-A batch pipeline that loads NYC green taxi trips into Snowflake, models them as a star schema with dbt, and feeds a Power BI dashboard. Airflow runs it end to end.
+A batch pipeline that loads NYC green taxi trips into Snowflake, models them as a star schema with dbt, and reports on them in a dashboard. Airflow runs it end to end.
 
 The sample file has 48,205 trips from July 2025, and it needs a lot of cleaning: about half the pickup zones and pickup times are missing, and about half the fares have the wrong sign.
 
@@ -17,7 +17,7 @@ stage_table             typed columns
     ▼
 clean_trips             bad codes and values handled
     ▼
-8 dimensions + TAXI_FACT   ──►   Power BI
+8 dimensions + TAXI_FACT   ──►   dashboard
 ```
 
 ## Results
@@ -37,7 +37,6 @@ The [Operations page](Taxi_Driver_DashBoard/operations.png) breaks trips down by
 | Orchestration  | Apache Airflow |
 | Warehouse      | Snowflake      |
 | Transformation | dbt            |
-| Dashboard      | Power BI       |
 
 ## Repository layout
 
@@ -48,14 +47,14 @@ The [Operations page](Taxi_Driver_DashBoard/operations.png) breaks trips down by
 ├── Snowflake_Stage/        setup.sql
 ├── Taxi_Driver_Raw_Data/   sample CSV
 ├── ci/                     runs the models on DuckDB
-├── Taxi_Driver_DashBoard/  Power BI file and dashboard images
+├── Taxi_Driver_DashBoard/  dashboard pages
 ├── Design_Star_Schema/     schema diagram
 └── Presentation/
 ```
 
 ## How bad data is handled
 
-Nothing is filled in with made-up values. If a value can't be recovered, it stays unknown.
+Values that can't be recovered stay unknown.
 
 | Problem in the source                             | What the pipeline does                          |
 |---------------------------------------------------|-------------------------------------------------|
@@ -85,7 +84,7 @@ You need Python 3.8 or later, a Snowflake account, Airflow 2.x with the Snowflak
 
 4. Copy `Airflow_Stage/dags/Automation Dag.py` to your Airflow `dags` folder and trigger `snowflake_test_dag`.
 
-Each run replaces the raw table with the CSV files in `TAXI_DATA_PATH`, so running it twice doesn't double the trips.
+Each run reloads the raw table from the CSV files in `TAXI_DATA_PATH`.
 
 ## Tests
 
@@ -97,7 +96,6 @@ The models also run on DuckDB, so you can try them without a Snowflake account. 
 pip install -r ci/requirements.txt
 python ci/load_sample.py
 (cd Dbt_Stage/Dbt && dbt build --profiles-dir ../../ci)
-python ci/plot_dashboard.py
 ```
 
 ---

@@ -41,7 +41,7 @@ Create a connection in **Admin → Connections**:
 | Warehouse | `TAXI_DRIVER_WH` |
 | Database  | `TAXI_DRIVER_DB` |
 
-Add your account, user and password there too. Airflow stores the password in its own database, so don't commit `airflow.db`.
+Add your account, user and password there too.
 
 The DAG reads its paths from environment variables:
 

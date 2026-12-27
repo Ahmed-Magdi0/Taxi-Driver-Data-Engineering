@@ -2,7 +2,7 @@ Dbt_Stage/Dbt/dbt-env/
 Airflow_Stage/logs/
 Airflow_Stage/dbt-env/
 
-# Airflow writes these at runtime, and airflow.db stores connection passwords
+# Airflow writes these at runtime
 Airflow_Stage/airflow.cfg
 Airflow_Stage/airflow.db*
 Airflow_Stage/*.log

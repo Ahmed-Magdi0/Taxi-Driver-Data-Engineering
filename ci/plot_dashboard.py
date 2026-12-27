@@ -60,7 +60,7 @@ def money(value):
 def new_page(title):
     fig = plt.figure(figsize=(WIDTH / 100, HEIGHT / 100), dpi=150, facecolor=PAGE)
     fig.text(40 / WIDTH, 1 - 52 / HEIGHT, title, color=INK, fontsize=22, fontweight="bold")
-    fig.text(40 / WIDTH, 1 - 80 / HEIGHT, "NYC green taxi, July 2025. Drawn from the dbt models.", color=MUTED, fontsize=11)
+    fig.text(40 / WIDTH, 1 - 80 / HEIGHT, "NYC green taxi, July 2025", color=MUTED, fontsize=11)
     return fig
 
 
