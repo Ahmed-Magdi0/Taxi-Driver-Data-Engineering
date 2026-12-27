@@ -1,110 +1,83 @@
-# NYC Taxi Data: End-to-End Data Engineering Pipeline
+# NYC green taxi pipeline
 
-A fully automated **ELT (Extract, Load, Transform)** pipeline designed to ingest raw NYC Green Taxi trip data and transform it into an analytics-ready **Star Schema**. This project leverages the modern data stack to handle data inconsistencies and automate the entire lifecycle from local ingestion to BI visualization.
+A batch pipeline that loads NYC green taxi trips into Snowflake, models them as a star schema with dbt, and feeds a Power BI dashboard. Airflow runs it end to end.
 
----
+The sample file has 48,205 trips from July 2025, and it needs a lot of cleaning: about half the pickup zones and pickup times are missing, and about half the fares have the wrong sign.
 
-## Table of Contents
-1. [Project Description](#project-description)
-2. [Technologies Used](#technologies-used)
-3. [Pipeline Workflow](#pipeline-workflow)
-4. [Data Schema](#data-schema)
-5. [Setup & Installation](#setup--installation)
-6. [Monitoring & Logging](#monitoring--logging)
-
----
-
-## Project Description
-
-This project implements a complete automated ELT data pipeline for NYC LPEP (Green Taxi) trip records. Raw CSV files are ingested, stored, and modeled into a performant star schema inside **Snowflake** using **dbt**.
-
-**Key Challenges Addressed:**
-* **Data Quality:** Handled messy, inconsistent raw taxi data through automated cleaning.
-* **Automation:** Eliminated manual ingestion and transformation steps.
-* **Optimization:** Transformed flat files into a Star Schema for high-performance BI querying.
-
----
-
-## Technologies Used
-
-| Layer | Technology |
-| :--- | :--- |
-| **Orchestration** | Apache Airflow |
-| **Data Warehouse** | Snowflake |
-| **Transformation** | dbt (Data Build Tool) |
-| **Language** | Python |
-| **Data Source** | NYC TLC Green Taxi (CSV) |
-
----
-
-## Pipeline Workflow
-
-This project utilizes a modern ELT batch architecture, orchestrated entirely by **Apache Airflow**.
-
-1. **Extract:** Raw `.csv` files are landed in a local directory designated for ingestion.
-2. **Load:** Airflow automates the transfer of files into a Snowflake **Internal Stage** and utilizes the `COPY INTO` command to load data into raw staging tables.
-3. **Transform:** Airflow triggers **dbt** to:
-    * Apply business logic and data cleaning.
-    * Materialize Fact and Dimension tables.
-    * Execute data quality tests to ensure schema integrity.
-4. **Consumption:** The final schema is available in Snowflake for querying and analysis.
-
----
-
-## Data Schema
-
-The final analytical model is a **Star Schema** designed for optimal performance in BI tools.
-
-### Fact Table
-* `Fact_Taxi_Trips`: Contains quantitative measures such as fare amounts, tips, tolls, and trip distances.
-
-### Dimension Tables
-* `Dim_Vendor`
-* `Dim_Date`
-* `Dim_Location`
-* `Dim_Payment_Type`
-* `Dim_Rate_Code`
-* `Dim_Trip_Distance_Band`
-* `Dim_Passenger_Count`
-* `Dim_Trip_Type`
-
----
-
-## Setup & Installation
-
-### 1. Prerequisites
-* Snowflake Account
-* Apache Airflow (Docker recommended)
-* Python 3.8+
-* dbt Core (`dbt-snowflake`)
-
-### 2. Snowflake Setup
-Initialize your environment by running:
-```sql
-CREATE WAREHOUSE TAXI_WH;
-CREATE DATABASE TAXI_DB;
-CREATE SCHEMA TAXI_PROD;
-
--- Create stage for ingestion
-CREATE STAGE taxi_stage;
+```
+CSV files
+    │  Airflow: PUT to an internal stage, then COPY
+    ▼
+RAW_TRIPS               every column as text, reloaded in full each run
+    │  dbt
+    ▼
+stage_table             typed columns
+    ▼
+clean_trips             bad codes and values handled
+    ▼
+8 dimensions + TAXI_FACT   ──►   Power BI
 ```
 
-### 3. Airflow Configuration
-* Create a Snowflake connection in the Airflow UI (`conn_id: 'snowflake'`).
-* Update the following variables in your DAG or environment configuration:
-  * `LOCAL_DATA_PATH`: Directory containing your raw CSV files.
-  * `DBT_PROJECT_DIR`: Path to your dbt project.
-  * `DBT_VENV`: Path to your Python virtual environment.
+## Stack
+
+| Layer          | Tool           |
+|----------------|----------------|
+| Orchestration  | Apache Airflow |
+| Warehouse      | Snowflake      |
+| Transformation | dbt            |
+| Dashboard      | Power BI       |
+
+## Repository layout
+
+```
+.
+├── Airflow_Stage/          the DAG
+├── Dbt_Stage/Dbt/          dbt project: models, tests, docs
+├── Snowflake_Stage/        setup.sql
+├── Taxi_Driver_Raw_Data/   sample CSV
+├── Taxi_Driver_DashBoard/  Power BI file and screenshots
+├── Design_Star_Schema/     schema diagram
+└── Presentation/
+```
+
+## How bad data is handled
+
+Nothing is filled in with made-up values. If a value can't be recovered, it stays unknown.
+
+| Problem in the source                             | What the pipeline does                          |
+|---------------------------------------------------|-------------------------------------------------|
+| Fare is negative but the total is positive        | Makes the fare positive, which matches the total |
+| Fare and total are both negative (a refund)       | Keeps both as they are                          |
+| Negative trip distance                            | Makes it positive                               |
+| Distance over 250 miles                           | Null                                            |
+| Pickup zone 9999                                  | 264, the TLC code for an unknown zone           |
+| Missing pickup time, or a drop-off in 1900        | Null                                            |
+| Payment type 99 or missing                        | 5, "Unknown"                                    |
+
+## Running it
+
+You need Python 3.8 or later, a Snowflake account, Airflow 2.x with the Snowflake provider, and `dbt-snowflake`.
+
+1. Run [`Snowflake_Stage/setup.sql`](Snowflake_Stage/setup.sql) in a Snowflake worksheet.
+2. In Airflow, create a Snowflake connection with the ID `snowflake`. The fields are listed in [`Airflow_Stage`](Airflow_Stage/README.md).
+3. In the shell that starts the Airflow scheduler, set the paths and the dbt password:
+
+   ```bash
+   export TAXI_DATA_PATH=/path/to/csv/folder
+   export TAXI_DBT_PROJECT=/path/to/Dbt_Stage/Dbt
+   export TAXI_DBT_VENV=/path/to/dbt-venv
+   export TAXI_LOG_DIR=/path/to/logs
+   export SNOWFLAKE_PASSWORD='your-password'
+   ```
+
+4. Copy `Airflow_Stage/dags/Automation Dag.py` to your Airflow `dags` folder and trigger `snowflake_test_dag`.
+
+Each run replaces the raw table with the CSV files in `TAXI_DATA_PATH`, so running it twice doesn't double the trips.
+
+## Tests
+
+`dbt test` runs 35 checks. Besides unique and non-null keys, they confirm that the fact table has one row per source trip and that its revenue equals the source total.
 
 ---
 
-## Monitoring & Logging
-* **Airflow UI:** Used for real-time monitoring of DAG runs, task success/failure, and execution logs.
-* **dbt Logs:** Transformation logs and test results are stored in the `LOG_DIR`, including:
-  * `dimensions.log`
-  * `taxi_fact.log`
-  * `dbt_test.log`
-
----
-
-*Maintained by: Ahmed Magdi*
+Maintained by Ahmed Magdi

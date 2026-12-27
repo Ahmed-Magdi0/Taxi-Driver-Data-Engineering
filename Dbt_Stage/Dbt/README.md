@@ -1,70 +1,39 @@
-# 🚕 NYC Taxi dbt Transformation Layer
+# dbt models
 
-This dbt Layer handles the **Transformation step** of the ELT pipeline for NYC Taxi data. It transforms raw CSV data loaded into Snowflake into an **analytics-ready Star Schema** for Power BI.
----
+```
+models/example/
+├── staging/
+│   ├── stage_table.sql    casts the text columns of RAW_TRIPS
+│   └── clean_trips.sql    handles bad codes, signs and out-of-range values
+└── marts/                 8 dimensions and taxi_fact
+```
 
-**Table of Contents**
-1. [Project Structure](#-project-structure)
-2. [Data Model (Star Schema)](#-data-model-star-schema)
-3. [Setup & Configuration](#%EF%B8%8F-setup--configuration)
----
+Staging models are views and marts are tables.
 
-## 📂 Project Structure
+## Star schema
 
-The project follows a **Bronze → Silver → Gold** approach:
+`taxi_fact` has one row per trip, with the fare, extras, tax, tip, tolls, e-hail fee and total.
 
-- **Staging (`models/staging`)**: Cleans raw field names, casts data types, and applies initial filtering.  
-- **Core/Dimensions (`models/core`)**: Creates dimension tables (Passenger_Count, Vendor, Trip Distance, Date, Location, Rate Code, Trip Type, Payment Type).  
-- **Mart/Facts (`models/mart`)**: Joins dimensions and calculates metrics (Fare, MTA Tax, Tip, Tolls, Improvement Surcharge, Total Amount).
+| Dimension             | Key                   | Holds                                      |
+|-----------------------|-----------------------|--------------------------------------------|
+| `vendor_dim`          | `vendor_id_sk`        | Vendor ID and name                         |
+| `date_dim`            | `datetime_id_sk`      | Pickup and drop-off times, with date parts |
+| `location_dim`        | `location_id_sk`      | Pickup and drop-off zones                  |
+| `payment_type_dim`    | `payment_type_sk`     | Payment type and name                      |
+| `Rate_Code_Dim`       | `ratecode_id_sk`      | Rate code and name                         |
+| `trip_dim`            | `trip_type_sk`        | Street-hail or dispatch                    |
+| `Passenger_Count_Dim` | `passenger_count_sk`  | Passenger count                            |
+| `trip_distance_dim`   | `trip_distance_id_sk` | Distance in miles                          |
 
----
+Keys are assigned again on every run, so rebuild the dimensions and the fact table together. Columns are described in `models/example/schema.yml`.
 
-## 🌟 Data Model (Star Schema)
+## Running dbt on its own
 
-### **Dimension Tables**
+`profiles.yml` reads the password from an environment variable. Change the account and user in it to your own.
 
-| Table Name | Primary Key | Columns |
-|------------|------------|---------|
-| **Passenger_Count_Dim** | Passenger_Count_Id_sk | Passenger_Count |
-| **Vendor_Dim** | Vendor_Id_sk | VendorId, Vendor_Name |
-| **Trip_Distance_Dim** | Trip_Distance_Id_sk | Trip_Distance |
-| **Date_Dim** | Date_Time_Id_sk | Year, Month, Day, Pickup_Datetime, Dropoff_Datetime |
-| **Location_Dim** | Location_Id_sk | Pickup_Location, Dropoff_Location |
-| **Rate_Code_Dim** | Ratecode_Id_sk | Ratecodeid, Ratecode_Name |
-| **Trip_Type_Dim** | Trip_Type_Id_sk | Trip_Type, Trip_Type_Name |
-| **Payment_Type_Dim** | Payment_Type_Id_sk | Payment_Type, Payment_Type_Name |
-
-### **Fact Table**
-
-| Table Name | Foreign Keys | Measures / Columns |
-|------------|--------------|------------------|
-| **Taxi_Driver_Fact** | Vendor_Id (FK), Passenger_Count_Id (FK), Date_Time_Id (FK), Trip_Distance_Id (FK), Location_Id (FK), Ratecode_Id (FK), Payment_Type_Id (FK), Trip_Type_Id (FK) | Fare_Amount, Mta_Tax, Tip_Amount, Tolls_Amount, Improvement_Surcharge, Total_Amount |
-
-✅ **Notes**:  
-
-- All **FKs** point to the respective dimension tables.  
-- Fact table combines metrics (fare, tips, taxes, total amount) with dimensions to support analytics.  
-- This schema supports a **star schema design** optimized for Power BI and analytics.  
-
----
-
-## ⚙️ Setup & Configuration
-
-### Prerequisites
-
-- Python 3.x
-- `dbt-snowflake` installed:
 ```bash
 pip install dbt-snowflake
-```
-
-### Snowflake password
-
-`profiles.yml` reads the password from the `SNOWFLAKE_PASSWORD` environment variable:
-
-```bash
 export SNOWFLAKE_PASSWORD='your-password'
 dbt debug --profiles-dir .
+dbt build --profiles-dir .
 ```
-
-Airflow runs dbt too, so set the variable in the shell that starts the scheduler.
