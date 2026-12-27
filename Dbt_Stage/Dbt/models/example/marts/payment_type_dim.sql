@@ -1,11 +1,7 @@
 {{ config(materialized='table') }}
-with base as(
-    select distinct   
-    case   when payment_type is null or payment_type < 0 or payment_type > 6  
-           then  0
-           else  payment_type 
-        end as  payment_type
-    from {{ ref('stage_table') }}
+with base as (
+    select distinct payment_type
+    from {{ ref('clean_trips') }}
 )
 
 select 

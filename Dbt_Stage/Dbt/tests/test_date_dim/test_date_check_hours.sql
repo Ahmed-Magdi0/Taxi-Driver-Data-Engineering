@@ -1,3 +1,3 @@
 select *
 from {{ ref('date_dim') }}
-where datediff('hour', pickup_datetime, dropoff_datetime) >12
+where datediff('minute', cast(pickup_datetime as timestamp), cast(dropoff_datetime as timestamp)) not between 0 and 720

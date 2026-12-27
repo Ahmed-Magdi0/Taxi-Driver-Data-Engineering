@@ -1,11 +1,7 @@
 {{ config(materialized='table') }}
-with base as(
-    select distinct   
-    case   when ratecode_id is null or ratecode_id < 1 or ratecode_id > 6  or ratecode_id = 99
-           then  0
-           else  ratecode_id 
-           end as  ratecode_id
-    from {{ ref('stage_table') }}
+with base as (
+    select distinct ratecode_id
+    from {{ ref('clean_trips') }}
 )
 
 select 

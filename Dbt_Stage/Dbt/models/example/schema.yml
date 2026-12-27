@@ -16,30 +16,46 @@ models:
     columns:
       - name: trip_type_sk
         description: "Foreign key referencing the Trip Type Dimension, identifying how the trip was initiated (Street-hail or Dispatch)."
+        tests:
+          - not_null
 
       - name: vendor_id_sk
         description: "Foreign key referencing the Vendor Dimension, indicating the taxi service provider that recorded the trip."
+        tests:
+          - not_null
 
       - name: payment_type_sk
         description: "Foreign key referencing the Payment Type Dimension, specifying the payment method used for the trip."
+        tests:
+          - not_null
 
       - name: ratecode_id_sk
         description: "Foreign key referencing the Rate Code Dimension, describing the rate type or fare agreement applied to the trip."
+        tests:
+          - not_null
 
       - name: passenger_count_sk
         description: "Foreign key referencing the Passenger Count Dimension, representing the number of passengers in the trip."
+        tests:
+          - not_null
 
       - name: location_id_sk
         description: "Foreign key referencing the Location Dimension, linking the pickup and drop-off locations for the trip."
+        tests:
+          - not_null
 
       - name: datetime_id_sk
         description: "Foreign key referencing the Datetime Dimension, connecting the trip to its pickup and drop-off timestamps."
+        tests:
+          - not_null
 
       - name: trip_distance_id_sk
         description: "Foreign key referencing the Trip Distance Dimension, classifying the total distance traveled."
+        tests:
+          - not_null
 
       - name: fare_amount
-        description: "The base fare calculated based on distance and trip duration. Includes logic to estimate values when missing."
+        description: "The base fare calculated based on distance and trip duration. Fares recorded with a flipped sign are corrected; refunds stay negative."
 
       - name: extra
         description: "Additional charges such as late-night fees, airport fees, or congestion surcharges."
@@ -54,13 +70,10 @@ models:
         description: "Total tolls paid during the trip."
 
       - name: ehail_fee
-        description: "Fee applied for dispatched trips booked electronically."
+        description: "E-hail fee from the source, 0 when not recorded."
 
       - name: total_amount
-        description: "
-          The total fare amount for each trip, calculated as the sum of:
-          fare_amount + extra + mta_tax + tip_amount + tolls_amount + ehail_fee.
-          This value represents the complete cost of the trip from the passenger’s perspective."
+        description: "Total charged to the passenger, as recorded in the source. It can include surcharges that have no column here."
 
 
 
@@ -135,7 +148,7 @@ models:
 
       Payment type dimension table that assigns a surrogate key and maps each payment type ID 
       to its corresponding payment description. It ensures data consistency by replacing invalid 
-      or missing payment type values with 0.
+      or missing payment type values with 5 (Unknown).
 
 
       reporting and analysis.
@@ -155,7 +168,7 @@ models:
           - not_null
 
       - name: payment_type
-        description: "Original payment type ID from the source data, with invalid or missing values replaced by 0."
+        description: "Payment type ID from the source data, with invalid or missing values replaced by 5 (Unknown)."
 
       - name: payment_type_name
         description: "Descriptive name of the payment type, mapped based on the payment_type ID; used to interpret how the trip was paid for."
@@ -169,8 +182,7 @@ models:
       and travel patterns across different areas and times. 
 
       Trip distance dimension table that assigns a surrogate key and standardizes trip distance values. 
-      It replaces missing or invalid distances (less than 1 or greater than 250) with a randomly generated 
-      value within a realistic range to maintain data integrity."
+      Negative distances lost their sign and are made positive. Missing distances and those over 250 miles are null."
     columns:
       - name: trip_distance_id_sk
         description: "Surrogate key generated using row_number() to uniquely identify each trip distance record."
@@ -179,7 +191,7 @@ models:
           - not_null
 
       - name: trip_distance
-        description: "The distance of the taxi trip. Invalid or missing values are replaced with a random value between 10.90 and 250.90 for consistency."
+        description: "The distance of the taxi trip. Null when missing or over 250 miles."
 
 
   - name: trip_dim
@@ -208,7 +220,7 @@ models:
       - name: trip_type
         description: "Original trip type ID from the source data, with null values replaced by 0."
 
-      - name: trip_type_desc
+      - name: trip_type_name
         description: "Descriptive name of the trip type, indicating how the trip was initiated (Street-hail, Dispatch, or Unknown)."
 
 
@@ -223,8 +235,7 @@ models:
       vehicle utilization, and overall passenger trends across different trip categories.
      
       Passenger count dimension table that assigns a surrogate key and standardizes passenger count values. 
-      It replaces invalid or missing counts (less than or equal to 0 or greater than 9) with a randomly generated 
-      value between 1 and 9 to maintain data accuracy and realism."
+      Missing counts and those outside 1 to 9 are null."
 
     columns:
       - name: passenger_count_sk
@@ -234,7 +245,7 @@ models:
           - not_null
 
       - name: passenger_count
-        description: "The number of passengers on the trip. Invalid or missing values are replaced with a random value between 1 and 9 for consistency."
+        description: "The number of passengers on the trip. Null when missing or outside 1 to 9."
 
   - name: location_dim
     description: "
@@ -244,8 +255,7 @@ models:
       travel distance analysis, and demand forecasting.
 
       Location dimension table that assigns a surrogate key and standardizes pickup and drop-off location IDs. 
-      It adjusts invalid or missing location IDs by generating realistic replacements using random values within 
-      defined ranges, ensuring data completeness and consistency.
+      IDs outside the TLC range of 1 to 265 become 264, the TLC code for an unknown zone.
 
 
       This table is essential for linking trip facts to location-based information, supporting 
@@ -260,10 +270,10 @@ models:
           - not_null
 
       - name: pickup_location_id
-        description: "Cleaned and standardized pickup location ID. Invalid or missing values are adjusted using random ranges for realism."
+        description: "TLC pickup zone, 264 when unknown."
 
       - name: dropoff_location_id
-        description: "Cleaned and standardized drop-off location ID. Adjusted based on pickup location and validity checks."
+        description: "TLC drop-off zone, 264 when unknown."
 
       - name: original_pickup_location_id
         description: "Original pickup location ID from the source data, before any standardization or adjustment."
@@ -294,16 +304,16 @@ models:
         description: "Original drop-off datetime from the source data before standardization or correction."
 
       - name: pickup_datetime
-        description: "Cleaned and standardized pickup datetime formatted as text (VARCHAR)."
+        description: "Pickup time as text (YYYY-MM-DD HH:MM:SS), null when missing or before 2009."
 
       - name: dropoff_datetime
-        description: "Cleaned and standardized drop-off datetime formatted as text (VARCHAR)."
+        description: "Drop-off time as text, null when missing, before 2009, before the pickup or over 12 hours after it."
 
       - name: day
-        description: "Numeric day of the month (1 – 31) extracted from the pickup or drop-off datetime."
+        description: "Numeric day of the month (1 – 31) extracted from the drop-off time, or the pickup time when there is no drop-off."
 
       - name: day_of_week
-        description: "Numeric representation of the weekday (1 = Monday, 7 = Sunday). Useful for identifying weekday/weekend patterns."
+        description: "Numeric representation of the weekday (Snowflake default: 0 = Sunday, 6 = Saturday). Useful for identifying weekday/weekend patterns."
 
       - name: day_of_year
         description: "Numeric day of the year (1–365 or 366 in leap years)."
@@ -318,4 +328,4 @@ models:
         description: "Quarter of the year (1–4), representing which quarter the trip occurred in."
 
       - name: year
-        description: "Four-digit year (2025) extracted from the datetime."
+        description: "Four-digit year extracted from the datetime."

@@ -23,7 +23,8 @@ clean-targets:         # directories to be removed by `dbt clean`
 # Full documentation: https://docs.getdbt.com/docs/configuring-models
 models:
   taxi_driver_project:
-    staging:
-      +materialized: view
-    marts:
-      +materialized: table
+    example:
+      staging:
+        +materialized: view
+      marts:
+        +materialized: table
