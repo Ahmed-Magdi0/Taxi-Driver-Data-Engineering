@@ -1,5 +1,7 @@
 # NYC green taxi pipeline
 
+[![CI](https://github.com/Ahmed-Magdi0/Taxi-Driver-Data-Engineering/actions/workflows/ci.yml/badge.svg)](https://github.com/Ahmed-Magdi0/Taxi-Driver-Data-Engineering/actions/workflows/ci.yml)
+
 A batch pipeline that loads NYC green taxi trips into Snowflake, models them as a star schema with dbt, and feeds a Power BI dashboard. Airflow runs it end to end.
 
 The sample file has 48,205 trips from July 2025, and it needs a lot of cleaning: about half the pickup zones and pickup times are missing, and about half the fares have the wrong sign.
@@ -18,6 +20,14 @@ clean_trips             bad codes and values handled
 8 dimensions + TAXI_FACT   ──►   Power BI
 ```
 
+## Results
+
+| Trips  | Revenue       | Average fare | Average distance |
+|-------:|--------------:|-------------:|-----------------:|
+| 48,205 | $1,238,099.21 | $18.00       | 3.29 miles       |
+
+![Column chart of trips by pickup hour. Trips climb from about 160 at 4 a.m. to a peak of 1,830 at 5 p.m.](docs/trips_by_hour.png)
+
 ## Stack
 
 | Layer          | Tool           |
@@ -35,6 +45,7 @@ clean_trips             bad codes and values handled
 ├── Dbt_Stage/Dbt/          dbt project: models, tests, docs
 ├── Snowflake_Stage/        setup.sql
 ├── Taxi_Driver_Raw_Data/   sample CSV
+├── ci/                     runs the models on DuckDB
 ├── Taxi_Driver_DashBoard/  Power BI file and screenshots
 ├── Design_Star_Schema/     schema diagram
 └── Presentation/
@@ -77,6 +88,14 @@ Each run replaces the raw table with the CSV files in `TAXI_DATA_PATH`, so runni
 ## Tests
 
 `dbt test` runs 35 checks. Besides unique and non-null keys, they confirm that the fact table has one row per source trip and that its revenue equals the source total.
+
+The models also run on DuckDB, so you can try them without a Snowflake account. CI does this on every push:
+
+```bash
+pip install -r ci/requirements.txt
+python ci/load_sample.py
+cd Dbt_Stage/Dbt && dbt build --profiles-dir ../../ci
+```
 
 ---
 
